@@ -1,0 +1,39 @@
+# Build output
+bin/
+obj/
+[Bb]uild/
+artifacts/
+
+# Rendered static site (produced by `render`, deployed by `publish`)
+dist/
+
+# Logs (Serilog file sink)
+logs/
+*.log
+
+# Secrets — never commit. Only .env.example (names only) is tracked.
+.env
+.env.*
+!.env.example
+*.user
+secrets.json
+
+# Telegram session (contains auth tokens — treat as a secret)
+data/telegram.session
+
+# dotnet user-secrets are stored outside the repo, but ignore stray copies
+**/appsettings.*.local.json
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.suo
+Thumbs.db
+.DS_Store
+
+# Redundant delivery artifact (duplicate of CLAUDE.md + PLAN.md already in repo)
+files.zip
+
+# Reference clone must never be committed here (it lives in a sibling dir anyway)
+/atmina-lv/

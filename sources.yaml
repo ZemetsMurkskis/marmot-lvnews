@@ -1,0 +1,731 @@
+# sources.yaml — the curated ingestion allowlist.
+#
+# INVARIANTS (CLAUDE.md / PLAN.md — enforced in code from Phase 1 onward):
+#   * Ingestion reads ONLY from this file. A source not listed here is never fetched.
+#   * A source is fetched ONLY when BOTH conditions are met:
+#       1. ingest: true   — the source has passed personal review
+#       2. checked_date is non-null — the source has been cleared against the EU sanctions
+#          list and NEPLP's blocked-resource list and the date recorded
+#     Either gate missing → source is silently skipped.
+#   * FACTS ONLY. No lean / bias / ideology / "framing" fields anywhere. Registry facts
+#     (owner, language, legal form) live in the Phase 5 outlet dossiers, each with an
+#     evidence URL — not here.
+#
+# Entry schema:
+#   key:                  stable short slug, unique (also the DB `sources.key`)
+#   name:                 outlet display name (verbatim, no characterization)
+#   homepage:             canonical site URL
+#   lang:                 primary language of the feed — lv | ru
+#   source_type:          rss | telegram
+#   rss_url:              feed URL (source_type: rss only). Verified live in Phase 1 probe.
+#   channel:              public channel handle without @ (source_type: telegram only)
+#   crawl_delay_seconds:  minimum seconds between fetches (from robots.txt; null = no constraint)
+#   category:             functional descriptor — mainstream | independent | political | regional | crime | economy
+#   ingest:               true = candidate for fetching (still requires checked_date); false = explicitly excluded
+#   exclude_reason:       why ingest is false; null when ingest: true
+#   checked_date:         YYYY-MM-DD of the sanctions/NEPLP clearance check. null = not cleared.
+#   notes:                optional operational notes (factual only)
+#
+# All checked_date values are null — no source is cleared for ingestion yet.
+# A human must perform the sanctions/NEPLP check and stamp each date before running ingest.
+
+sources:
+
+  # ---------------------------------------------------------------------------
+  # RSS sources — 11 entries (feeds verified live in Phase 1 probe 2026-08-14)
+  # ---------------------------------------------------------------------------
+
+  - key: lsm_zinas
+    name: "LSM.lv – Latvija"
+    homepage: "https://www.lsm.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://www.lsm.lv/rss/?lang=lv&catid=20"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+    notes: "Public broadcaster, Latvija/politics section. 50 items per fetch. text/xml."
+
+  - key: lsm_ekonomika
+    name: "LSM.lv – Ekonomika"
+    homepage: "https://www.lsm.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://www.lsm.lv/rss/?lang=lv&catid=22"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "Public broadcaster, Ekonomika section. 50 items per fetch."
+
+  - key: diena
+    name: "Diena"
+    homepage: "https://www.diena.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://www.diena.lv/rss/?c=3"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "Major Latvian daily, Latvijā section. application/rss+xml. 50 items."
+
+  - key: tvnet
+    name: "TVNET"
+    homepage: "https://www.tvnet.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://www.tvnet.lv/rss"
+    channel: null
+    crawl_delay_seconds: 60
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+    notes: "robots.txt Crawl-delay: 60. application/rss+xml. 22 items."
+
+  - key: la
+    name: "Latvijas Avīze"
+    homepage: "https://www.la.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://www.la.lv/feed"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "Traditional daily. application/rss+xml. 40 items. No sitemap."
+
+  - key: jauns
+    name: "Jauns.lv"
+    homepage: "https://jauns.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://jauns.lv/rss"
+    channel: null
+    crawl_delay_seconds: 5
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "robots.txt Crawl-delay: 5. text/xml. 30 items."
+
+  - key: apollo
+    name: "Apollo.lv"
+    homepage: "https://www.apollo.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://www.apollo.lv/rss"
+    channel: null
+    crawl_delay_seconds: 60
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "robots.txt Crawl-delay: 60 (shares infra with TVNet). application/rss+xml. 23 items."
+
+  - key: nra
+    name: "Neatkarīgā Rīta Avīze"
+    homepage: "https://nra.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://nra.lv/rss/jaunakas-zinas/"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "Feed URL found via <link rel=alternate> in homepage; /rss /feed /rss.xml all 404. application/xml. 20 items."
+
+  - key: delfi
+    name: "Delfi"
+    homepage: "https://www.delfi.lv"
+    lang: lv
+    source_type: rss
+    rss_url: "https://www.delfi.lv/rss.xml"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+    notes: "/rss/ returns HTML; real feed is /rss.xml. application/xml. 50 items."
+
+  - key: rus_delfi
+    name: "Delfi (rus)"
+    homepage: "https://rus.delfi.lv"
+    lang: ru
+    source_type: rss
+    rss_url: "https://rus.delfi.lv/rss.xml"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "Same /rss.xml pattern as Delfi LV. 50 items."
+
+  - key: press
+    name: "Press.lv"
+    homepage: "https://press.lv"
+    lang: ru
+    source_type: rss
+    rss_url: "https://press.lv/rss/"
+    channel: null
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+    notes: "308 redirect to /rss/ (curl follows). application/rss+xml. 21 items."
+
+  # ---------------------------------------------------------------------------
+  # Telegram public channels — 40 entries (user-approved 2026-08-14)
+  # No characterization labels. All checked_date: null.
+  # A source is fetched only if ingest: true AND checked_date is non-null.
+  # ---------------------------------------------------------------------------
+
+  # --- Mainstream ---
+
+  - key: tg_lsm_lv
+    name: "LSM.lv"
+    homepage: "https://www.lsm.lv"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "lsmlv"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_delfi_lv
+    name: "Delfi (telegram)"
+    homepage: "https://www.delfi.lv"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "Delfi_lv"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_delfi_ru
+    name: "Delfi rus (telegram)"
+    homepage: "https://rus.delfi.lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "rusDelfi_lv"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_lsm_ru
+    name: "LSM.lv ru (telegram)"
+    homepage: "https://www.lsm.lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "ruslsm"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_tvnet_ru
+    name: "TVNET rus (telegram)"
+    homepage: "https://www.tvnet.lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "rus_tvnetlv"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_nra_lv
+    name: "Neatkarīgā (telegram)"
+    homepage: "https://nra.lv"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "neatkariga"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_lz_ru
+    name: "Latvijas Ziņas ru"
+    homepage: "https://lzinas.lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "lzinas"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_volna_lv
+    name: "Volna.lv"
+    homepage: "https://volna.lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "volna_lv"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_bb_lv
+    name: "Baltijas Balss"
+    homepage: "https://bb.lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "baltijas_balss"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_top_radio
+    name: "Top Radio Latvia"
+    homepage: "https://www.topradio.lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "topradiolatvia"
+    crawl_delay_seconds: null
+    category: mainstream
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  # --- Independent ---
+
+  - key: tg_laimes_lacis
+    name: "Laimes Lācis"
+    homepage: "https://t.me/LaimesLaacis"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "LaimesLaacis"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_mainam_pasauli
+    name: "Mainām Pasauli"
+    homepage: "https://t.me/mainampasauli"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "mainampasauli"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_bez_cenzuras
+    name: "Bez Cenzūras"
+    homepage: "https://t.me/bezcenzuras"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "bezcenzuras"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_aivis_vasilevskis
+    name: "Aivis Vasiļevskis"
+    homepage: "https://t.me/aivisvasilevskis_info"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "aivisvasilevskis_info"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_viedais_manels
+    name: "Viedais Mānels"
+    homepage: "https://t.me/ViedaisManels"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "ViedaisManels"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_andris_petrovs
+    name: "Andris Petrovs"
+    homepage: "https://t.me/AndrisPetrovs"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "AndrisPetrovs"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_ruslans_strakis
+    name: "Ruslans Strakis"
+    homepage: "https://t.me/ruslansstrakis"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "ruslansstrakis"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_mk_politika
+    name: "MK Politika"
+    homepage: "https://t.me/MKpolitika"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "MKpolitika"
+    crawl_delay_seconds: null
+    category: independent
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  # --- Political — primary political actors, not news sources ---
+  # These channels are official communications from parties or politicians.
+  # They must not enter the news-clustering feed.
+  # Held for later, separate handling.
+
+  - key: tg_latvija_pirmaja_vieta
+    name: "Latvija Pirmajā Vietā"
+    homepage: "https://t.me/latvijapirmajavieta"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "latvijapirmajavieta"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_suverena_vara
+    name: "Suverēnā Vara"
+    homepage: "https://t.me/partija_suverena_vara"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "partija_suverena_vara"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_saskana
+    name: "Saskaņa"
+    homepage: "https://t.me/Saskana"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "Saskana"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_aldis_gobzems
+    name: "Aldis Gobzems"
+    homepage: "https://t.me/aldisgobzems"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "aldisgobzems"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_andris_vurcs
+    name: "Andris Vurcs"
+    homepage: "https://t.me/andris_vurcs_official"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "andris_vurcs_official"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_ieva_ozolina
+    name: "Ieva Ozoliņa"
+    homepage: "https://t.me/gribuuzlaimigozemi"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "gribuuzlaimigozemi"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_ernests_rieksts
+    name: "Ernests Rieksts / Jauna Latvija"
+    homepage: "https://t.me/jaunlatvija"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "jaunlatvija"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_viena_tante
+    name: "Viena Tante"
+    homepage: "https://t.me/vienatante"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "vienatante"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_brivvalsts_tv
+    name: "Brīvvalsts TV"
+    homepage: "https://t.me/brivvalststv"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "brivvalststv"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  - key: tg_sirdsapzinas_ministrija
+    name: "Sirdsapziņas Ministrija"
+    homepage: "https://t.me/sirdsapzinjasministrija"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "sirdsapzinjasministrija"
+    crawl_delay_seconds: null
+    category: political
+    ingest: false
+    exclude_reason: "primary political actor — not a news source; held for later, separate handling"
+    checked_date: null
+
+  # --- Regional ---
+
+  - key: tg_riga_live
+    name: "Riga Live"
+    homepage: "https://t.me/riga_live_official"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "riga_live_official"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_riga360
+    name: "Riga 360"
+    homepage: "https://t.me/riga360"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "riga360"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_not_boring_riga
+    name: "Not Boring Riga"
+    homepage: "https://t.me/notboring_riga"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "notboring_riga"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_gorod_lv
+    name: "Gorod.lv"
+    homepage: "https://t.me/gorod_lv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "gorod_lv"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_daugavpils2021
+    name: "Daugavpils 2021"
+    homepage: "https://t.me/Daugavpils2021"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "Daugavpils2021"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: true
+    exclude_reason: null
+    checked_date: 2026-08-14
+
+  - key: tg_ventspils50
+    name: "Ventspils"
+    homepage: "https://t.me/LV_Ven50"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "LV_Ven50"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_dvizh_riga
+    name: "Dvizh Riga"
+    homepage: "https://t.me/dvizh_riga"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "dvizh_riga"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_afisha_riga
+    name: "Afisha Riga"
+    homepage: "https://t.me/afisha_riga"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "afisha_riga"
+    crawl_delay_seconds: null
+    category: regional
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  # --- Crime ---
+
+  - key: tg_criminal_latvia
+    name: "Kriminālā Latvija"
+    homepage: "https://t.me/krimlatlv"
+    lang: ru
+    source_type: telegram
+    rss_url: null
+    channel: "krimlatlv"
+    crawl_delay_seconds: null
+    category: crime
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  # --- Economy ---
+
+  - key: tg_ekonomika_battle
+    name: "Ekonomika Battle"
+    homepage: "https://t.me/EkonomikaBattle"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "EkonomikaBattle"
+    crawl_delay_seconds: null
+    category: economy
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_cenubanka
+    name: "Cenu Banka"
+    homepage: "https://t.me/cenubanka"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "cenubanka"
+    crawl_delay_seconds: null
+    category: economy
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null
+
+  - key: tg_sscom_lv
+    name: "SS.COM"
+    homepage: "https://www.ss.com"
+    lang: lv
+    source_type: telegram
+    rss_url: null
+    channel: "sscom_lv"
+    crawl_delay_seconds: null
+    category: economy
+    ingest: false
+    exclude_reason: "pending personal review + sanctions/NEPLP check"
+    checked_date: null

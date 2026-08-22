@@ -1,0 +1,27 @@
+# PostgreSQL 16 + pgvector for the lvnews pipeline.
+#
+# NOT started as part of Phase 0. This file only *documents* the intended
+# container; the database is provisioned before Phase 1. To bring it up later:
+#   docker compose up -d
+# Credentials come from .env (see .env.example) — never hard-code them here.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: lvnews-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - lvnews-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  lvnews-pgdata:
