@@ -104,7 +104,7 @@ public class AppDbContext : DbContext
             e.ToTable("article_embeddings");
             e.HasKey(x => x.ArticleId);
             e.Property(x => x.Model).HasMaxLength(128);
-            e.Property(x => x.Embedding).HasColumnType("vector(1536)");
+            e.Property(x => x.Embedding).HasColumnType("vector(1024)");
             e.HasOne(x => x.Article)
                 .WithOne(a => a.Embedding)
                 .HasForeignKey<ArticleEmbedding>(x => x.ArticleId)

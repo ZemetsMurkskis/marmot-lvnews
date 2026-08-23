@@ -3,6 +3,7 @@ using Npgsql;
 using Pipeline.Cli;
 using Pipeline.Clustering;
 using Pipeline.Data;
+using Pipeline.Embeddings;
 using Pipeline.Ingest;
 using Pipeline.Ingest.Http;
 using Pipeline.Ingest.Rss;
@@ -50,9 +51,18 @@ try
     var telegramIngester = new TelegramIngester(Log.Logger);
     var articleRepo = new ArticleRepository(dbOptions, Log.Logger);
 
+    var embedUrl = Environment.GetEnvironmentVariable("LVNEWS_EMBED_URL") ?? "http://localhost:8000";
+    var embedHttpClient = new System.Net.Http.HttpClient
+    {
+        BaseAddress = new Uri(embedUrl),
+        Timeout = Timeout.InfiniteTimeSpan,   // CPU inference can take minutes per batch
+    };
+    var embeddingProvider = new SidecarEmbeddingProvider(embedHttpClient, Log.Logger);
+
     var router = new CommandRouter(new IPipelineCommand[]
     {
         new IngestCommand(sourceLoader, rssIngester, extractor, telegramIngester, articleRepo),
+        new EmbedCommand(embeddingProvider, articleRepo),
         new ClusterCommand(),
         new SummarizeCommand(),
         new RenderCommand(),

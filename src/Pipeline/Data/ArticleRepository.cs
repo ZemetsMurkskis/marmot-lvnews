@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Pipeline.Ingest;
@@ -10,7 +11,7 @@ namespace Pipeline.Data;
 /// per CLAUDE.md: "The article upsert (ON CONFLICT) and vector kNN queries are raw SQL…
 /// never emulate them in LINQ, never add bulk/upsert packages."
 /// </summary>
-public sealed class ArticleRepository
+public sealed class ArticleRepository : IArticleEmbeddingStore
 {
     private readonly DbContextOptions<AppDbContext> _options;
     private readonly ILogger _logger;
@@ -106,5 +107,88 @@ RETURNING id";
 
         var scalar = await cmd.ExecuteScalarAsync(ct);
         return scalar is not null and not DBNull;
+    }
+
+    public async Task<IReadOnlyList<ArticleForEmbedding>> GetArticlesWithoutEmbeddingsAsync(
+        int limit, CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+SELECT a.id, a.title, a.lede
+FROM articles a
+LEFT JOIN article_embeddings ae ON ae.article_id = a.id
+WHERE ae.article_id IS NULL
+ORDER BY a.id
+LIMIT @limit";
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var results = new List<ArticleForEmbedding>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new ArticleForEmbedding(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2)));
+        }
+        return results;
+    }
+
+    public async Task<int> CountArticlesWithEmbeddingsAsync(CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM article_embeddings";
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+    }
+
+    public async Task<int> CountArticlesWithoutEmbeddingsAsync(CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+SELECT COUNT(*)
+FROM articles a
+LEFT JOIN article_embeddings ae ON ae.article_id = a.id
+WHERE ae.article_id IS NULL";
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+    }
+
+    public async Task SaveEmbeddingBatchAsync(
+        IReadOnlyList<(long ArticleId, float[] Vector, string Model)> batch,
+        CancellationToken ct)
+    {
+        if (batch.Count == 0) return;
+
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        foreach (var (articleId, vector, model) in batch)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+INSERT INTO article_embeddings (article_id, embedding, model, created_at)
+VALUES (@article_id, @embedding::vector(1024), @model, NOW())
+ON CONFLICT (article_id) DO NOTHING";
+
+            cmd.Parameters.AddWithValue("article_id", articleId);
+            cmd.Parameters.AddWithValue("embedding",
+                "[" + string.Join(",",
+                    vector.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]");
+            cmd.Parameters.AddWithValue("model", model);
+
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
     }
 }
