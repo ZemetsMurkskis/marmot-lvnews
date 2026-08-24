@@ -105,6 +105,10 @@ public class AppDbContext : DbContext
             e.HasKey(x => x.ArticleId);
             e.Property(x => x.Model).HasMaxLength(128);
             e.Property(x => x.Embedding).HasColumnType("vector(1024)");
+            // HNSW index serving the clustering kNN (cosine distance <=>).
+            e.HasIndex(x => x.Embedding)
+                .HasMethod("hnsw")
+                .HasOperators("vector_cosine_ops");
             e.HasOne(x => x.Article)
                 .WithOne(a => a.Embedding)
                 .HasForeignKey<ArticleEmbedding>(x => x.ArticleId)

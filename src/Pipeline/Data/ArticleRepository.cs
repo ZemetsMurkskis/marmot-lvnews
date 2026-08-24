@@ -11,7 +11,7 @@ namespace Pipeline.Data;
 /// per CLAUDE.md: "The article upsert (ON CONFLICT) and vector kNN queries are raw SQL…
 /// never emulate them in LINQ, never add bulk/upsert packages."
 /// </summary>
-public sealed class ArticleRepository : IArticleEmbeddingStore
+public sealed class ArticleRepository : IArticleEmbeddingStore, IClusterStore
 {
     private readonly DbContextOptions<AppDbContext> _options;
     private readonly ILogger _logger;
@@ -190,5 +190,203 @@ ON CONFLICT (article_id) DO NOTHING";
 
             await cmd.ExecuteNonQueryAsync(ct);
         }
+    }
+
+    public async Task<IReadOnlyList<ArticleForClustering>> GetUnclusteredArticlesAsync(
+        CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+SELECT a.id, a.title, a.lede, s.source_type,
+       COALESCE(a.published_at, a.fetched_at) AS article_time
+FROM articles a
+JOIN sources s ON s.id = a.source_id
+JOIN article_embeddings ae ON ae.article_id = a.id
+LEFT JOIN cluster_members cm ON cm.article_id = a.id
+WHERE cm.article_id IS NULL
+ORDER BY article_time";
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var results = new List<ArticleForClustering>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new ArticleForClustering(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetString(3),
+                new DateTimeOffset(
+                    DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc))));
+        }
+        return results;
+    }
+
+    /// <summary>
+    /// Vector kNN via pgvector's <c>&lt;=&gt;</c> (cosine distance) — raw SQL per
+    /// CLAUDE.md; the HNSW index on article_embeddings serves this query.
+    /// </summary>
+    public async Task<ClusterNeighbor?> GetNearestClusteredNeighborAsync(
+        long articleId, DateTimeOffset articleTime, int windowHours, CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+SELECT a.id, cm.cluster_id,
+       ae.embedding <=> (SELECT embedding FROM article_embeddings WHERE article_id = @article_id)
+           AS distance,
+       a.title, a.lede
+FROM article_embeddings ae
+JOIN articles a ON a.id = ae.article_id
+JOIN cluster_members cm ON cm.article_id = a.id
+WHERE COALESCE(a.published_at, a.fetched_at) BETWEEN @window_from AND @window_to
+ORDER BY distance
+LIMIT 1";
+
+        cmd.Parameters.AddWithValue("article_id", articleId);
+        cmd.Parameters.AddWithValue("window_from",
+            articleTime.UtcDateTime.AddHours(-windowHours));
+        cmd.Parameters.AddWithValue("window_to",
+            articleTime.UtcDateTime.AddHours(windowHours));
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return null;
+
+        return new ClusterNeighbor(
+            reader.GetInt64(0),
+            reader.GetInt32(1),
+            reader.GetDouble(2),
+            reader.GetString(3),
+            reader.IsDBNull(4) ? null : reader.GetString(4));
+    }
+
+    public async Task<int> CreateClusterAsync(long articleId, CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+WITH new_cluster AS (
+    INSERT INTO clusters (created_at, updated_at)
+    VALUES (NOW(), NOW())
+    RETURNING id
+)
+INSERT INTO cluster_members (cluster_id, article_id, added_at)
+SELECT id, @article_id, NOW() FROM new_cluster
+RETURNING cluster_id";
+
+        cmd.Parameters.AddWithValue("article_id", articleId);
+        return (int)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task AddToClusterAsync(int clusterId, long articleId, CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+INSERT INTO cluster_members (cluster_id, article_id, added_at)
+VALUES (@cluster_id, @article_id, NOW())
+ON CONFLICT (cluster_id, article_id) DO NOTHING;
+UPDATE clusters SET updated_at = NOW() WHERE id = @cluster_id";
+
+        cmd.Parameters.AddWithValue("cluster_id", clusterId);
+        cmd.Parameters.AddWithValue("article_id", articleId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// For each clustered article, a LATERAL kNN finds its single nearest article in a
+    /// DIFFERENT cluster within ±windowHours (pgvector <c>&lt;=&gt;</c>, served by the HNSW
+    /// index — not naive pairwise). Rows are collapsed to one per unordered cluster pair,
+    /// keeping the minimum-distance article pair (single linkage). Only pairs within
+    /// maxDistance survive.
+    /// </summary>
+    public async Task<IReadOnlyList<ClusterMergeCandidate>> GetClusterMergeCandidatesAsync(
+        int windowHours, double maxDistance, CancellationToken ct)
+    {
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+SELECT DISTINCT ON (LEAST(cm.cluster_id, nbr.cluster_id), GREATEST(cm.cluster_id, nbr.cluster_id))
+       LEAST(cm.cluster_id, nbr.cluster_id)    AS cluster_a,
+       GREATEST(cm.cluster_id, nbr.cluster_id) AS cluster_b,
+       nbr.distance,
+       CASE WHEN cm.cluster_id < nbr.cluster_id THEN a.title    ELSE nbr.title END AS title_a,
+       CASE WHEN cm.cluster_id < nbr.cluster_id THEN a.lede     ELSE nbr.lede  END AS lede_a,
+       CASE WHEN cm.cluster_id < nbr.cluster_id THEN nbr.title  ELSE a.title   END AS title_b,
+       CASE WHEN cm.cluster_id < nbr.cluster_id THEN nbr.lede   ELSE a.lede    END AS lede_b
+FROM cluster_members cm
+JOIN articles a           ON a.id = cm.article_id
+JOIN article_embeddings ae ON ae.article_id = a.id
+JOIN LATERAL (
+    SELECT cm2.cluster_id, ae2.embedding <=> ae.embedding AS distance, a2.title, a2.lede
+    FROM article_embeddings ae2
+    JOIN articles a2           ON a2.id = ae2.article_id
+    JOIN cluster_members cm2   ON cm2.article_id = a2.id
+    WHERE cm2.cluster_id <> cm.cluster_id
+      AND COALESCE(a2.published_at, a2.fetched_at)
+          BETWEEN COALESCE(a.published_at, a.fetched_at) - make_interval(hours => @window)
+              AND COALESCE(a.published_at, a.fetched_at) + make_interval(hours => @window)
+    ORDER BY ae2.embedding <=> ae.embedding
+    LIMIT 1
+) nbr ON true
+WHERE nbr.distance <= @max_distance
+ORDER BY LEAST(cm.cluster_id, nbr.cluster_id), GREATEST(cm.cluster_id, nbr.cluster_id), nbr.distance";
+
+        cmd.Parameters.AddWithValue("window", windowHours);
+        cmd.Parameters.AddWithValue("max_distance", maxDistance);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var results = new List<ClusterMergeCandidate>();
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new ClusterMergeCandidate(
+                reader.GetInt32(0),
+                reader.GetInt32(1),
+                reader.GetDouble(2),
+                reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6)));
+        }
+        // DISTINCT ON orders by cluster pair; re-sort by distance for greedy ascending merge.
+        return results.OrderBy(c => c.Distance).ToList();
+    }
+
+    public async Task MergeClustersAsync(int targetClusterId, int sourceClusterId, CancellationToken ct)
+    {
+        if (targetClusterId == sourceClusterId) return;
+
+        await using var db = new AppDbContext(_options);
+        await using var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+UPDATE cluster_members SET cluster_id = @target
+WHERE cluster_id = @source
+  AND article_id NOT IN (SELECT article_id FROM cluster_members WHERE cluster_id = @target);
+DELETE FROM cluster_members WHERE cluster_id = @source;
+DELETE FROM clusters WHERE id = @source;
+UPDATE clusters SET updated_at = NOW() WHERE id = @target";
+
+        cmd.Parameters.AddWithValue("target", targetClusterId);
+        cmd.Parameters.AddWithValue("source", sourceClusterId);
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 }

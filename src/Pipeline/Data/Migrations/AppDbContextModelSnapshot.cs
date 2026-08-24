@@ -101,6 +101,11 @@ namespace Pipeline.Data.Migrations
 
                     b.HasKey("ArticleId");
 
+                    b.HasIndex("Embedding");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Embedding"), "hnsw");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Embedding"), new[] { "vector_cosine_ops" });
+
                     b.ToTable("article_embeddings", (string)null);
                 });
 

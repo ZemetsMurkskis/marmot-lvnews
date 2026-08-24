@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Pipeline.Cli;
 using Pipeline.Clustering;
+using Pipeline.Config;
 using Pipeline.Data;
 using Pipeline.Embeddings;
 using Pipeline.Ingest;
@@ -13,6 +14,9 @@ using Pipeline.Review;
 using Pipeline.Summarize;
 using Serilog;
 using Serilog.Events;
+
+// Load .env into the process environment before anything reads config.
+DotEnv.Load();
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Debug()
@@ -59,11 +63,27 @@ try
     };
     var embeddingProvider = new SidecarEmbeddingProvider(embedHttpClient, Log.Logger);
 
+    // Haiku merge verifier (CLAUDE.md: Haiku-class only, never a flagship) — only when
+    // the Anthropic API key is set; otherwise clustering runs threshold-only.
+    IMergeVerifier? mergeVerifier = null;
+    var llmApiKey = Environment.GetEnvironmentVariable("LVNEWS_LLM_API_KEY");
+    if (!string.IsNullOrEmpty(llmApiKey))
+    {
+        var anthropicClient = new System.Net.Http.HttpClient
+        {
+            BaseAddress = new Uri("https://api.anthropic.com"),
+            Timeout = TimeSpan.FromSeconds(60),
+        };
+        anthropicClient.DefaultRequestHeaders.Add("x-api-key", llmApiKey);
+        anthropicClient.DefaultRequestHeaders.Add("anthropic-version", "2023-06-01");
+        mergeVerifier = new HaikuMergeVerifier(anthropicClient, Log.Logger);
+    }
+
     var router = new CommandRouter(new IPipelineCommand[]
     {
         new IngestCommand(sourceLoader, rssIngester, extractor, telegramIngester, articleRepo),
         new EmbedCommand(embeddingProvider, articleRepo),
-        new ClusterCommand(),
+        new ClusterCommand(articleRepo, mergeVerifier, new ClusteringOptions()),
         new SummarizeCommand(),
         new RenderCommand(),
         new ReviewCommand(),

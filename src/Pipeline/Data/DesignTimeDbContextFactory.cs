@@ -14,6 +14,8 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
 {
     public AppDbContext CreateDbContext(string[] args)
     {
+        Config.DotEnv.Load();
+
         var connection = Environment.GetEnvironmentVariable("LVNEWS_DB_CONNECTION")
             ?? "Host=localhost;Port=5432;Database=lvnews;Username=lvnews;Password=placeholder";
 
